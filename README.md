@@ -31,13 +31,13 @@ Limits: article bodies and the dynamic feed are risk-controlled for guests (-352
 python3 muse-heikit/scripts/heikit.py read 'https://www.xiaoheihe.cn/app/bbs/link/<id>'   # 帖子全文 + 图片 / full post + images
 ```
 
-要点：帖子页服务端直出 SEO 静态正文，免登录免签名可取。
+要点：长文帖服务端直出 SEO 静态正文；图文短帖自动落 Web 端 hkey 签名接口（纯前端算法复现），含点赞/收藏/评论数。免登录、不带账号 cookie。
 
-Note: the post page ships a server-rendered static article for SEO, readable without login or request signing.
+Note: long posts ship a server-rendered static article; short image posts fall back to the web hkey-signed API (pure front-end algorithm reproduced), including like/favourite/comment counts. No login, no account cookies.
 
-限制：评论区、点赞/评论数、搜索、热门走签名接口，免登录通道拿不到；`search`/`hot` 会如实报错并给兜底建议。
+限制：站内搜索接口路径未定位，search 只探活报错；hot 推荐 feed 已通。
 
-Limits: comments, like/comment counts, search and trending go through signed APIs and are unavailable without login. `search`/`hot` report that and suggest fallbacks.
+Limits: in-site search endpoint not located yet; trending feed works.
 
 ## 安装 / Install
 

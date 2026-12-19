@@ -5,12 +5,15 @@
 - 帖子页 https://www.xiaoheihe.cn/app/bbs/link/<id> 服务端直出静态正文
   <article id="post-static" data-post-id="...">，含标题/作者/时间/正文/图片，
   无需登录、无需签名。read 走这条。
-- 评论、点赞数、搜索、热门 feed 走 api.xiaoheihe.cn，需要 hkey 签名参数；
-  无签名请求实测返回 404 或 {"status":"failed"}。本工具不逆向签名、
-  不模拟登录，search/hot 只做一次无签名探活并如实报错。
+- 图文短帖无静态正文，详情走 api.xiaoheihe.cn/bbs/app/link/tree，需 Web 端
+  hkey 签名（纯前端算法，主人 2026-12-20 批准复现）。read 静态失败自动落
+  签名接口。仍不登录、不带账号 cookie、只读。
 """
 import argparse
+import hashlib
 import html
+import json
+import random
 import re
 import sys
 import time
@@ -36,7 +39,7 @@ def normalize_link(raw):
     m = re.search(r"xiaoheihe\.cn/app/bbs/link/([0-9a-zA-Z]+)", raw)
     if m:
         return m.group(1)
-    m = re.search(r"link_id=([0-9]+)", raw)
+    m = re.search(r"link_id=([0-9a-zA-Z]+)", raw)
     if m:
         return m.group(1)
     raw = raw.strip()
@@ -121,6 +124,128 @@ class ArticleParser(HTMLParser):
             self.blocks.append(prefix + text)
 
 
+# --- Web 端 hkey 签名（纯前端算法，公开 JS bundle 同款；主人 2026-12-20 批准复现）---
+_SIGN_CS = "AB45STUVWZEFGJ6CH01D237IXYPQRKLMN89"
+
+
+def _vm(e):
+    return (255 & ((e << 1) ^ 27)) if e & 128 else e << 1
+
+
+def _qm(e):
+    return _vm(e) ^ e
+
+
+def _dm(e):
+    return _qm(_vm(e))
+
+
+def _ym(e):
+    return _dm(_qm(_vm(e)))
+
+
+def _gm(e):
+    return _ym(e) ^ _dm(e) ^ _qm(e)
+
+
+def _km(a):
+    e = a[:]
+    t = [_gm(e[0]) ^ _ym(e[1]) ^ _dm(e[2]) ^ _qm(e[3]),
+         _qm(e[0]) ^ _gm(e[1]) ^ _ym(e[2]) ^ _dm(e[3]),
+         _dm(e[0]) ^ _qm(e[1]) ^ _gm(e[2]) ^ _ym(e[3]),
+         _ym(e[0]) ^ _dm(e[1]) ^ _qm(e[2]) ^ _gm(e[3])]
+    e[:4] = t
+    return e
+
+
+def _map_cs(s, cut=0):
+    cs = _SIGN_CS[:cut] if cut else _SIGN_CS
+    return "".join(cs[ord(c) % len(cs)] for c in s)
+
+
+def make_hkey(path, ts, nonce):
+    parts = [x for x in path.split("/") if x]
+    norm = "/" + "/".join(parts) + "/"
+    comps = [_map_cs(str(ts), -2), _map_cs(norm), _map_cs(nonce)]
+    inter = "".join(comps[j][k] for k in range(max(map(len, comps)))
+                    for j in range(3) if k < len(comps[j]))[:20]
+    md = hashlib.md5(inter.encode()).hexdigest()
+    return _map_cs(md[:5], -4) + f"{sum(_km([ord(c) for c in md[-6:]])) % 100:02d}"
+
+
+def signed_api(path, params):
+    ts = int(time.time())
+    nonce = "".join(random.choice("0123456789ABCDEF") for _ in range(32))
+    q = {
+        "os_type": "web", "app": "heybox", "client_type": "web",
+        "version": "999.0.4", "web_version": "2.5", "x_client_type": "web",
+        "x_app": "heybox_website", "heybox_id": "", "x_os_type": "Windows",
+        "device_info": "Chrome",
+        "device_id": "".join(random.choice("0123456789abcdef") for _ in range(32)),
+        "hkey": make_hkey(path, ts, nonce), "_time": ts, "nonce": nonce,
+    }
+    q.update(params)
+    url = f"{API}{path}?" + urllib.parse.urlencode(q)
+    status, body = fetch(url, timeout=15)
+    return json.loads(body)
+
+
+def read_via_api(link_id, args, t0):
+    """签名接口读帖子详情（图文短帖通道）。成功返回 0，失败返回 None。"""
+    try:
+        data = signed_api("/bbs/app/link/tree", {
+            "link_id": link_id, "is_share": 1, "offset": 0, "limit": 3,
+            "use_concept_type": "",
+        })
+    except Exception as e:
+        print(f"签名接口请求失败: {e}", file=sys.stderr)
+        return None
+    if data.get("status") != "ok":
+        print(f"签名接口报错: {data.get('msg') or data.get('status')}", file=sys.stderr)
+        return None
+    link = (data.get("result") or {}).get("link") or {}
+    if not link:
+        return None
+    user = link.get("user") or {}
+    print(f"# {link.get('title') or '(无标题)'}")
+    meta = []
+    if user.get("username"):
+        meta.append(f"作者: {user['username']}")
+    if link.get("create_at"):
+        meta.append("时间: " + time.strftime(
+            "%Y-%m-%d %H:%M", time.localtime(link["create_at"])))
+    if link.get("ip_location"):
+        meta.append(f"IP属地: {link['ip_location']}")
+    meta.append(f"post_id: {link.get('linkid')}")
+    print(" | ".join(meta))
+    print(f"点赞 {link.get('link_award_num')} · 收藏 {link.get('favour_count')} · "
+          f"评论 {link.get('comment_num')}")
+    print(f"链接: {BASE}/app/bbs/link/{link_id}")
+    print()
+    blocks, images = [], []
+    try:
+        for b in json.loads(link.get("text") or "[]"):
+            if b.get("type") == "text" and b.get("text"):
+                blocks.append(html.unescape(b["text"]))
+            elif b.get("type") == "img" and b.get("url"):
+                images.append(b["url"])
+            elif b.get("type") == "html" and b.get("text"):
+                blocks.append(re.sub(r"<[^>]+>", "", html.unescape(b["text"])).strip())
+    except (json.JSONDecodeError, TypeError):
+        if link.get("description"):
+            blocks.append(link["description"])
+    body = "\n\n".join(x for x in blocks if x)
+    if args.max_chars and len(body) > args.max_chars:
+        body = body[: args.max_chars] + f"\n\n…（正文截断，全文 {len(body)} 字，--max-chars 0 看全部）"
+    print(body)
+    if images:
+        print(f"\n图片 {len(images)} 张:")
+        for src in images[: args.max_images]:
+            print(f"  {src}")
+    print(f"[heikit] channel=api-signed elapsed={time.time()-t0:.1f}s")
+    return 0
+
+
 def cmd_read(args):
     t0 = time.time()
     link_id = normalize_link(args.link)
@@ -140,8 +265,12 @@ def cmd_read(args):
     p = ArticleParser()
     p.feed(page)
     if not p.title and not p.blocks:
+        # 图文短帖无静态正文，落签名接口
+        rc = read_via_api(link_id, args, t0)
+        if rc is not None:
+            return rc
         m = re.search(r"<title>([^<]*)</title>", page)
-        print(f"页面无静态正文（可能帖子已删/需登录可见）。title={m.group(1) if m else '?'}", file=sys.stderr)
+        print(f"页面无静态正文且签名接口失败（可能帖子已删/需登录可见）。title={m.group(1) if m else '?'}", file=sys.stderr)
         return 1
 
     print(f"# {p.title}")
@@ -163,7 +292,7 @@ def cmd_read(args):
         print(f"\n图片 {len(p.images)} 张:")
         for src in p.images[: args.max_images]:
             print(f"  {src}")
-    print("\n（点赞/评论数与评论区走签名接口，免登录通道拿不到，未显示）")
+    print("\n（静态正文通道不含点赞/评论数）")
     print(f"[heikit] channel=web-ssr-static elapsed={time.time()-t0:.1f}s")
     return 0
 
@@ -190,7 +319,7 @@ def cmd_search(args):
     if ok:
         print(info)
     else:
-        print(f"search 不可用：小黑盒搜索接口需要 hkey 签名，无签名探活结果 {info}。")
+        print(f"search 不可用：小黑盒搜索接口路径未定位（签名已通、旧路径404），探活结果 {info}。")
         print(f"兜底：用网页搜索 site:xiaoheihe.cn/app/bbs/link {args.keyword} 找帖，再用 heikit read 读。")
     print(f"[heikit] channel=api-unsigned-probe elapsed={time.time()-t0:.1f}s")
     return 0 if ok else 1
@@ -198,17 +327,24 @@ def cmd_search(args):
 
 def cmd_hot(args):
     t0 = time.time()
-    ok, info = _probe_signed_api("/bbs/app/feeds", {
-        "pull": 0, "offset": 0, "heybox_id": -1, "os_type": "web", "x_client_type": "web",
-    })
-    if ok:
-        print(info)
-    else:
-        print(f"hot 不可用：小黑盒推荐 feed 接口需要 hkey 签名，无签名探活结果 {info}。")
-        print("兜底：活浏览器开 https://www.xiaoheihe.cn/ 看推荐流（不登录可见部分）。")
-    print(f"[heikit] channel=api-unsigned-probe elapsed={time.time()-t0:.1f}s")
-    return 0 if ok else 1
-
+    try:
+        data = signed_api("/bbs/app/feeds", {"pull": 0, "offset": 0, "heybox_id": -1})
+    except Exception as e:
+        print(f"hot 失败: {e}")
+        print(f"[heikit] channel=api-signed elapsed={time.time()-t0:.1f}s")
+        return 1
+    if data.get("status") != "ok":
+        print(f"hot 失败: {data.get('msg') or data.get('status')}")
+        print(f"[heikit] channel=api-signed elapsed={time.time()-t0:.1f}s")
+        return 1
+    links = (data.get("result") or {}).get("links") or []
+    for i, l in enumerate(links[:20], 1):
+        print(f"{i}. {l.get('title')}")
+        desc = (l.get("description") or "").replace("\n", " ")[:100]
+        if desc:
+            print(f"   {desc}")
+    print(f"[heikit] channel=api-signed elapsed={time.time()-t0:.1f}s")
+    return 0
 
 def main():
     ap = argparse.ArgumentParser(prog="heikit", description="免登录读小黑盒帖子（只读）")
