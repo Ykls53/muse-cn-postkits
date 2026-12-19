@@ -14,6 +14,7 @@ python3 muse-bilikit/scripts/bilikit.py search "关键词"         # 搜索视�
 python3 muse-bilikit/scripts/bilikit.py user 2                  # UP主信息 + 最新投稿 / uploader info + latest uploads
 python3 muse-bilikit/scripts/bilikit.py dynamic cv1             # 专栏/动态 / article or dynamic post
 python3 muse-bilikit/scripts/bilikit.py mall 42905198           # 会员购商品/众筹 / mall item or crowdfunding
+# b23.tv 短链可直接喂给 read/dynamic/user/mall，脚本自动解析 / b23.tv short links are resolved automatically
 ```
 
 要点：直调 api.bilibili.com 会回 HTTP 412，先访一次首页拿到服务端下发的匿名 `buvid3` 游客标识后接口正常。游客标识不是账号凭据。

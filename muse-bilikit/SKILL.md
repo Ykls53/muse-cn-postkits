@@ -42,7 +42,7 @@ python3 scripts/bilikit.py mall <会员购链接|itemsId>                # 会�
 3. 用户问「B站上搜一下 X / 有没有 X 的视频」→ `search`，出 BV 号后再 `read` 深挖。
 4. 用户给 UID 或空间链接、问某 UP 最近发了什么 → `user`。
 5. mall.bilibili.com 会员购/众筹链接 → `mall`。
-6. b23.tv 短链先解析出真实链接（curl -I 看 Location）再按上面路由。
+6. b23.tv 短链脚本自动解析（read/dynamic/user/mall 都行，解析结果不打印、避免带出 share_mid）；read 收到会员购链接、mall 收到视频链接会自动转到对应命令。
 
 ## 通道事实（2026-12-20 实测）
 

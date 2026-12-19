@@ -112,6 +112,31 @@ def clean(s):
     return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def resolve_short(s):
+    """b23.tv 短链先解析成真实链接再识别 ID；解析结果只在内部用，不打印
+    （跳转地址里可能带 share_mid 之类分享者信息）。非短链原样返回。"""
+    m = re.search(r"https?://b23\.tv/[0-9A-Za-z]+", s or "")
+    if not m:
+        return s
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(m.group(0), headers=UA, method="HEAD")
+    try:
+        with opener.open(req, timeout=20) as r:
+            return r.headers.get("Location") or s
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location") if e.headers else None
+        if loc:
+            return loc
+        raise BiliError(f"b23.tv 短链解析失败：HTTP {e.code}")
+    except urllib.error.URLError as e:
+        raise BiliError(f"b23.tv 短链解析失败：{e.reason}")
+
+
 def parse_bvid(s):
     m = re.search(r"(BV[0-9A-Za-z]{10})", s or "")
     return m.group(1) if m else None
@@ -123,6 +148,9 @@ def parse_aid(s):
 
 
 def cmd_read(args):
+    args.target = resolve_short(args.target)
+    if "mall.bilibili.com" in args.target or "itemsId=" in args.target:
+        return cmd_mall(args)
     bvid = parse_bvid(args.target)
     aid = parse_aid(args.target)
     if bvid:
@@ -197,7 +225,7 @@ def _dynamic_text(item):
 
 
 def cmd_dynamic(args):
-    target = args.target
+    target = resolve_short(args.target)
     m = re.search(r"(?:cv|read/cv)(\d+)", target, re.I)
     if m or ("read/" in target):
         cv = m.group(1) if m else re.search(r"(\d+)", target).group(1)
@@ -240,6 +268,7 @@ def cmd_search(args):
 
 
 def cmd_user(args):
+    args.target = resolve_short(args.target)
     m = re.search(r"space\.bilibili\.com/(\d+)", args.target)
     mid = m.group(1) if m else (args.target if args.target.isdigit() else None)
     if not mid:
@@ -275,6 +304,9 @@ def cmd_user(args):
 def cmd_mall(args):
     global _channel
     _channel = "mall.bilibili.com"
+    args.target = resolve_short(args.target)
+    if parse_bvid(args.target):
+        return cmd_read(args)
     m = re.search(r"itemsId=(\d+)", args.target)
     items_id = m.group(1) if m else (args.target if args.target.isdigit() else None)
     if not items_id:
