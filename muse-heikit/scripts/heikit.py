@@ -8,6 +8,10 @@
 - 图文短帖无静态正文，详情走 api.xiaoheihe.cn/bbs/app/link/tree，需 Web 端
   hkey 签名（纯前端算法，主人 2026-12-20 批准复现）。read 静态失败自动落
   签名接口。仍不登录、不带账号 cookie、只读。
+- search 走同签名 /bbs/app/api/general/search/v1（search_type=link，Web 端
+  搜索页同款参数，2026-12-20 从页面 bundle 定位并实测通）；hot 走
+  /bbs/app/feeds。搜索接口在前端验证码名单内，正常签名请求实测直通，
+  若被风控要求验证码则如实报错，不绕验证码。
 """
 import argparse
 import hashlib
@@ -297,32 +301,52 @@ def cmd_read(args):
     return 0
 
 
-def _probe_signed_api(path, params):
-    """无签名探活一次，如实报告。返回 (ok, 说明)。"""
-    url = f"{API}{path}?" + urllib.parse.urlencode(params)
-    try:
-        status, body = fetch(url, timeout=15)
-        if '"status":"ok"' in body or '"status": "ok"' in body:
-            return True, body[:2000]
-        return False, f"HTTP {status} 响应: {body[:200]}"
-    except urllib.error.HTTPError as e:
-        return False, f"HTTP {e.code}（无签名被拒）"
-    except Exception as e:
-        return False, str(e)
-
-
 def cmd_search(args):
+    """签名接口站内搜帖（Web 搜索页同款：search_type=link 只看内容）。"""
     t0 = time.time()
-    ok, info = _probe_signed_api("/bbs/app/api/search", {
-        "search_text": args.keyword, "os_type": "web", "x_client_type": "web",
-    })
-    if ok:
-        print(info)
-    else:
-        print(f"search 不可用：小黑盒搜索接口路径未定位（签名已通、旧路径404），探活结果 {info}。")
+    try:
+        data = signed_api("/bbs/app/api/general/search/v1", {
+            "q": args.keyword, "search_type": "link", "is_pull_down": 0,
+            "offset": 0, "limit": 30, "dw": 628,
+        })
+    except Exception as e:
+        print(f"search 失败: {e}")
         print(f"兜底：用网页搜索 site:xiaoheihe.cn/app/bbs/link {args.keyword} 找帖，再用 heikit read 读。")
-    print(f"[heikit] channel=api-unsigned-probe elapsed={time.time()-t0:.1f}s")
-    return 0 if ok else 1
+        print(f"[heikit] channel=api-signed elapsed={time.time()-t0:.1f}s")
+        return 1
+    if data.get("status") != "ok":
+        print(f"search 失败: {data.get('msg') or data.get('status')}"
+              "（该接口在前端验证码名单内，可能被风控要求验证码；不绕验证码）")
+        print(f"兜底：用网页搜索 site:xiaoheihe.cn/app/bbs/link {args.keyword} 找帖，再用 heikit read 读。")
+        print(f"[heikit] channel=api-signed elapsed={time.time()-t0:.1f}s")
+        return 1
+    items = (data.get("result") or {}).get("items") or []
+    links = [i["info"] for i in items if i.get("type") == "link" and i.get("info")]
+    print(f"搜索「{args.keyword}」共 {len(links)} 条帖子（第一页），显示前 {min(args.limit, len(links))} 条：")
+    for i, l in enumerate(links[: args.limit], 1):
+        m = re.search(r"link_id=([0-9a-zA-Z]+)", l.get("share_url") or "")
+        link_id = m.group(1) if m else ""
+        title = re.sub(r"<[^>]+>", "", html.unescape(l.get("title") or "")).strip()
+        print(f"{i}. {title or '(无标题)'}")
+        meta = []
+        user = l.get("user") or {}
+        if user.get("username"):
+            meta.append(f"作者: {user['username']}")
+        if l.get("create_at"):
+            meta.append("时间: " + time.strftime(
+                "%Y-%m-%d %H:%M", time.localtime(l["create_at"])))
+        meta.append(f"点赞 {l.get('link_award_num')} · 评论 {l.get('comment_num')}")
+        if link_id:
+            meta.append(f"link_id: {link_id}")
+        print("   " + " | ".join(meta))
+        desc = re.sub(r"<[^>]+>", "", html.unescape(l.get("description") or ""))
+        desc = desc.replace("\n", " ").strip()
+        if desc:
+            print(f"   {desc[:100]}")
+        if link_id:
+            print(f"   {BASE}/app/bbs/link/{link_id}")
+    print(f"[heikit] channel=api-signed elapsed={time.time()-t0:.1f}s")
+    return 0
 
 
 def cmd_hot(args):
@@ -356,11 +380,12 @@ def main():
     r.add_argument("--max-images", type=int, default=10)
     r.set_defaults(fn=cmd_read)
 
-    s = sub.add_parser("search", help="搜索帖子（接口需签名，见 SKILL.md 限制）")
+    s = sub.add_parser("search", help="站内搜帖（签名接口，search_type=link）")
     s.add_argument("keyword")
+    s.add_argument("--limit", type=int, default=10, help="显示条数（默认 10，第一页共约 10 条帖子）")
     s.set_defaults(fn=cmd_search)
 
-    h = sub.add_parser("hot", help="热门/推荐（接口需签名，见 SKILL.md 限制）")
+    h = sub.add_parser("hot", help="热门/推荐 feed（签名接口）")
     h.set_defaults(fn=cmd_hot)
 
     args = ap.parse_args()

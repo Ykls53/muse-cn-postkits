@@ -1,8 +1,8 @@
 # muse-cn-postkits
 
-给 Meta Muse 用的中文平台看帖技能包：免登录读 B站（哔哩哔哩）和小黑盒帖子。纯 Python 标准库，零依赖，只读公开接口，不登录、不带账号 cookie、不逆向签名、不绕风控。
+给 Meta Muse 用的中文平台看帖技能包：免登录读 B站（哔哩哔哩）和小黑盒帖子。纯 Python 标准库，零依赖，只读公开内容，不登录、不带账号 cookie、不绕风控；小黑盒 Web 端 hkey 为纯前端签名算法复现（无密钥）。
 
-Skills for Meta Muse to read Bilibili and Xiaoheihe posts without login. Pure Python standard library, zero dependencies, public read-only endpoints only — no account cookies, no signature reverse-engineering, no anti-bot bypass.
+Skills for Meta Muse to read Bilibili and Xiaoheihe posts without login. Pure Python standard library, zero dependencies, public read-only content only — no account cookies, no anti-bot bypass; Xiaoheihe's web hkey is a reproduced pure front-end signing algorithm (no secret key).
 
 ## 两个技能 / The two skills
 
@@ -29,15 +29,17 @@ Limits: article bodies and the dynamic feed are risk-controlled for guests (-352
 
 ```bash
 python3 muse-heikit/scripts/heikit.py read 'https://www.xiaoheihe.cn/app/bbs/link/<id>'   # 帖子全文 + 图片 / full post + images
+python3 muse-heikit/scripts/heikit.py search "关键词"                                    # 站内搜帖 / in-site search
+python3 muse-heikit/scripts/heikit.py hot                                                # 推荐 feed / trending feed
 ```
 
-要点：长文帖服务端直出 SEO 静态正文；图文短帖自动落 Web 端 hkey 签名接口（纯前端算法复现），含点赞/收藏/评论数。免登录、不带账号 cookie。
+要点：长文帖服务端直出 SEO 静态正文；图文短帖、站内搜索、推荐 feed 走 Web 端 hkey 签名接口（纯前端算法复现），含点赞/收藏/评论数。免登录、不带账号 cookie。
 
-Note: long posts ship a server-rendered static article; short image posts fall back to the web hkey-signed API (pure front-end algorithm reproduced), including like/favourite/comment counts. No login, no account cookies.
+Note: long posts ship a server-rendered static article; short image posts, in-site search and the trending feed use the web hkey-signed API (pure front-end algorithm reproduced), including like/favourite/comment counts. No login, no account cookies.
 
-限制：站内搜索接口路径未定位，search 只探活报错；hot 推荐 feed 已通。
+限制：搜索接口在前端验证码名单内，正常签名请求实测直通；若被风控要求验证码，脚本如实报错，不绕验证码。
 
-Limits: in-site search endpoint not located yet; trending feed works.
+Limits: the search endpoint sits on the front-end captcha list; signed requests pass in testing, and if risk control demands a captcha the script reports it honestly instead of bypassing it.
 
 ## 安装 / Install
 
