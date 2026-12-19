@@ -29,6 +29,7 @@ API = "https://api.bilibili.com"
 CST = timezone(timedelta(hours=8))
 _start = time.time()
 _opener = None
+_channel = "api.bilibili.com"
 
 
 class BiliError(Exception):
@@ -271,6 +272,58 @@ def cmd_user(args):
         print(f"\n最新投稿读取失败：{e}")
 
 
+def cmd_mall(args):
+    global _channel
+    _channel = "mall.bilibili.com"
+    m = re.search(r"itemsId=(\d+)", args.target)
+    items_id = m.group(1) if m else (args.target if args.target.isdigit() else None)
+    if not items_id:
+        raise BiliError("没识别出 itemsId，请给会员购商品链接或 itemsId 数字。")
+    url = ("https://mall.bilibili.com/mall-search-items/items/merchant/info"
+           f"?itemsId={items_id}")
+    req = urllib.request.Request(url, headers=UA)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            body = r.read()
+            if r.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+            data = json.loads(body.decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        raise BiliError(f"HTTP {e.code} 请求失败：{url}")
+    except urllib.error.URLError as e:
+        raise BiliError(f"网络错误：{e.reason}（{url}）")
+    if not data.get("success"):
+        raise BiliError(f"会员购接口报错：{data.get('message') or data}")
+    d = data.get("data") or {}
+    shop = (d.get("shopInfoVO") or {}).get("shopName")
+    print(f"【{d.get('name')}】")
+    price, max_price = d.get("price"), d.get("maxPrice")
+    price_s = f"¥{price}" + (f"–{max_price}" if max_price and max_price != price else "")
+    print(f"价格：{price_s}  店铺：{shop}  限购：{d.get('restriction') or '-'} 件/人")
+    skus = ((d.get("itemsSkuListVO") or {}).get("itemsSkuList")) or []
+    for s in skus:
+        spec = (s.get("specValues") or [""])[0]
+        stock = s.get("stock")
+        stock_s = "无货" if stock == 0 else "有货"
+        print(f"- {spec}：¥{s.get('price')}（{stock_s}）")
+    cf = d.get("crowdFundingInfoVO") or {}
+    if d.get("crowdFundingItem") and cf:
+        print(f"众筹：已筹 ¥{(cf.get('achieveAmount') or 0)/100:,.0f} / "
+              f"目标 ¥{(cf.get('targetAmount') or 0)/100:,.0f}，"
+              f"达成率 {(cf.get('percentage') or 0)/100:.2f}%，"
+              f"{cf.get('supportedNum')} 人支持")
+        print(f"众筹期：{fmt_time(cf.get('startTime'))} 至 {fmt_time(cf.get('endTime'))}")
+        for lv in cf.get("levelList") or []:
+            gap = lv.get("rewardGap")
+            state = "已达成" if not gap else f"还差 {gap} 人"
+            gifts = "、".join(g.get("giftName") or ""
+                               for g in lv.get("crowdFundingLevelGiftList") or [])
+            print(f"- 解锁 ¥{(lv.get('targetAmount') or 0)/100:,.0f}："
+                  f"{gifts}（{state}）")
+    print(f"链接：https://mall.bilibili.com/neul-next/detailuniversal/detail.html"
+          f"?isMerchant=1&page=detailuniversal_detail&itemsId={items_id}")
+
+
 def main():
     p = argparse.ArgumentParser(prog="bilikit", description="免登录读 B站公开接口")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -291,15 +344,18 @@ def main():
     pu.add_argument("target", help="UID 或空间链接")
     pu.add_argument("--count", type=int, default=5)
     pu.set_defaults(fn=cmd_user)
+    pm = sub.add_parser("mall", help="读会员购商品/众筹页")
+    pm.add_argument("target", help="会员购链接 / itemsId")
+    pm.set_defaults(fn=cmd_mall)
     args = p.parse_args()
     try:
         args.fn(args)
     except BiliError as e:
         print(f"[bilikit] 失败：{e}", file=sys.stderr)
-        print(f"[bilikit] channel=api.bilibili.com elapsed={time.time()-_start:.1f}s",
+        print(f"[bilikit] channel={_channel} elapsed={time.time()-_start:.1f}s",
               file=sys.stderr)
         return 1
-    print(f"[bilikit] channel=api.bilibili.com elapsed={time.time()-_start:.1f}s")
+    print(f"[bilikit] channel={_channel} elapsed={time.time()-_start:.1f}s")
     return 0
 
 

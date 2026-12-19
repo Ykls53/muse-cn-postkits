@@ -7,7 +7,7 @@ description: Read Bilibili (哔哩哔哩/B站) without login — read video info
 
 免登录读 B站：不用账号、不带账号 cookie，只用公开接口。
 
-Read Bilibili without login: no account, no account cookies, public APIs only. Entry point `scripts/bilikit.py` with four commands (read / search / user / dynamic); each prints `[bilikit] channel=... elapsed=...` at the end.统一入口 `scripts/bilikit.py`，四条命令；每条命令末尾打印 `[bilikit] channel=... elapsed=...`，汇报结果时带上实际通道。仿 muse-xkit 结构。
+Read Bilibili without login: no account, no account cookies, public APIs only. Entry point `scripts/bilikit.py` with five commands (read / search / user / dynamic / mall); each prints `[bilikit] channel=... elapsed=...` at the end.统一入口 `scripts/bilikit.py`，五条命令；每条命令末尾打印 `[bilikit] channel=... elapsed=...`，汇报结果时带上实际通道。仿 muse-xkit 结构。
 
 ## 安装
 
@@ -17,13 +17,14 @@ Read Bilibili without login: no account, no account cookies, public APIs only. E
 python3 ~/workspace/custom-skills/muse-bilikit/scripts/bilikit.py read BV1xx411c7mD
 ```
 
-## 四条命令
+## 五条命令
 
 ```bash
 python3 scripts/bilikit.py read <视频链接|BV号|av号> [--comments 5]   # 视频信息+热门评论
 python3 scripts/bilikit.py dynamic <动态/opus/专栏链接或ID>          # 动态/专栏帖子
 python3 scripts/bilikit.py search "<关键词>" [--count 10] [--order totalrank|click|pubdate|dm|stow]
 python3 scripts/bilikit.py user <UID|空间链接> [--count 5]           # UP主信息+最新投稿
+python3 scripts/bilikit.py mall <会员购链接|itemsId>                # 会员购商品/众筹
 ```
 
 | 能力 | 接口 |
@@ -32,6 +33,7 @@ python3 scripts/bilikit.py user <UID|空间链接> [--count 5]           # UP主
 | dynamic 动态 | `/x/polymer/web-dynamic/v1/detail`（正文/转发视频/数据）；专栏 cv 走 `/x/article/viewinfo`（只有标题与数据） |
 | search 搜索 | `/x/web-interface/search/type?search_type=video` |
 | user UP主 | `/x/space/acc/info` + `/x/relation/stat`（粉丝/关注）+ 搜索接口按 UP 名过滤 mid 取最新投稿 |
+| mall 会员购 | `mall.bilibili.com/mall-search-items/items/merchant/info?itemsId=`（商品名/档位/已筹/支持人数/截止，裸请求直通、连 buvid3 都不用；金额单位分、达成率除100；商家商品接口，非商家自营未验证） |
 
 ## 路由规则（按输入判断，不许猜）
 
@@ -39,7 +41,8 @@ python3 scripts/bilikit.py user <UID|空间链接> [--count 5]           # UP主
 2. 用户贴 t.bilibili.com / opus / read/cv 链接 → `dynamic`。
 3. 用户问「B站上搜一下 X / 有没有 X 的视频」→ `search`，出 BV 号后再 `read` 深挖。
 4. 用户给 UID 或空间链接、问某 UP 最近发了什么 → `user`。
-5. b23.tv 短链先解析出真实链接（curl -I 看 Location）再按上面路由。
+5. mall.bilibili.com 会员购/众筹链接 → `mall`。
+6. b23.tv 短链先解析出真实链接（curl -I 看 Location）再按上面路由。
 
 ## 通道事实（2026-12-20 实测）
 
