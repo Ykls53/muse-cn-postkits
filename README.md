@@ -51,4 +51,4 @@ Copy the `muse-bilikit/` and `muse-heikit/` folders into Muse's `~/workspace/cus
 
 - 2026-12-20 实测可用，平台接口随时可能变化。/ Verified working on 2026-12-20; platform endpoints may change at any time.
 - 只读公开内容，请遵守各平台服务条款，控制请求频率。/ Public content only; respect each platform's terms and keep request rates modest.
-- MIT License.
+- MITNC-1.0 License (MIT + No Claude). See `LICENSE`.
