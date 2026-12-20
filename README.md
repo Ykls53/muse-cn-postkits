@@ -2,11 +2,11 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 
-给 Meta Muse 用的中文平台看帖技能包：免登录读 B站（哔哩哔哩）和小黑盒帖子。纯 Python 标准库，零依赖，只读公开内容，不登录、不带账号 cookie、不绕风控；小黑盒 Web 端 hkey 为纯前端签名算法复现（无密钥）。
+给 Meta Muse 用的中文平台看帖技能包：免登录读 B站（哔哩哔哩）、小黑盒和小红书帖子。纯 Python 标准库，零依赖，只读公开内容，不登录、不带账号 cookie、不绕风控；小黑盒 Web 端 hkey 为纯前端签名算法复现（无密钥）。
 
-Skills for Meta Muse to read Bilibili and Xiaoheihe posts without login. Pure Python standard library, zero dependencies, public read-only content only — no account cookies, no anti-bot bypass; Xiaoheihe's web hkey is a reproduced pure front-end signing algorithm (no secret key).
+Skills for Meta Muse to read Bilibili, Xiaoheihe and Xiaohongshu (rednote) posts without login. Pure Python standard library, zero dependencies, public read-only content only — no account cookies, no anti-bot bypass; Xiaoheihe's web hkey is a reproduced pure front-end signing algorithm (no secret key).
 
-## 两个技能 / The two skills
+## 三个技能 / The three skills
 
 ### muse-bilikit — B站 / Bilibili
 
@@ -43,11 +43,26 @@ Note: long posts ship a server-rendered static article; short image posts, in-si
 
 Limits: the search endpoint sits on the front-end captcha list; signed requests pass in testing, and if risk control demands a captcha the script reports it honestly instead of bypassing it.
 
+### muse-hongkit — 小红书 / Xiaohongshu (rednote)
+
+```bash
+python3 muse-hongkit/scripts/hongkit.py read 'https://xhslink.com/o/<code>'   # 分享链接读帖 + 首屏评论 / note + first-screen comments from a share link
+# 整段分享文本可直接喂给 read，脚本自动抠链接 / paste the whole share text; the link is extracted automatically
+```
+
+要点：分享短链跳转带 xsec_token，用手机 UA 请求，帖子正文在 SSR 数据里，免登录、免签名。裸帖子 ID 无 token 会 404，必须用 App 分享出来的完整链接。
+
+Note: the share short link redirects with an xsec_token; requesting with a mobile UA returns the note in the SSR payload. No login, no signing. Bare note IDs without a token return 404 — use the full share link from the app.
+
+限制：只有 read。评论翻页和站内搜索需要登录 cookie + 签名，不做；首屏约 5 条评论可读。
+
+Limits: read only. Comment pagination and in-site search need login cookies plus signing and are not implemented; roughly the first 5 comments are readable.
+
 ## 安装 / Install
 
-把 `muse-bilikit/` 和 `muse-heikit/` 两个目录放进 Muse 的 `~/workspace/custom-skills/` 即可，SKILL.md 里写了触发词和用法。
+把 `muse-bilikit/`、`muse-heikit/` 和 `muse-hongkit/` 三个目录放进 Muse 的 `~/workspace/custom-skills/` 即可，SKILL.md 里写了触发词和用法。
 
-Copy the `muse-bilikit/` and `muse-heikit/` folders into Muse's `~/workspace/custom-skills/`. Each SKILL.md documents its triggers and usage.
+Copy the `muse-bilikit/`, `muse-heikit/` and `muse-hongkit/` folders into Muse's `~/workspace/custom-skills/`. Each SKILL.md documents its triggers and usage.
 
 ## 说明 / Notes
 
