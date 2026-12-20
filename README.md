@@ -1,5 +1,7 @@
 # muse-cn-postkits
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 给 Meta Muse 用的中文平台看帖技能包：免登录读 B站（哔哩哔哩）和小黑盒帖子。纯 Python 标准库，零依赖，只读公开内容，不登录、不带账号 cookie、不绕风控；小黑盒 Web 端 hkey 为纯前端签名算法复现（无密钥）。
 
 Skills for Meta Muse to read Bilibili and Xiaoheihe posts without login. Pure Python standard library, zero dependencies, public read-only content only — no account cookies, no anti-bot bypass; Xiaoheihe's web hkey is a reproduced pure front-end signing algorithm (no secret key).
